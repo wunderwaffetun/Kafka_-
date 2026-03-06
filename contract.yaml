@@ -1,0 +1,254 @@
+asyncapi: 3.0.0
+
+info:
+  title: Currency Messaging API
+  version: 0.1.0
+  description: Test AsyncAPI 3.0 contract for Kafka (commands + events) for FX rates.
+
+servers:
+  dev:
+    host: dev-broker1:9092
+    protocol: kafka
+    description: Development cluster
+
+  test:
+    host: test-broker1:9092,test-broker2:9092
+    protocol: kafka
+    description: Test cluster
+
+  prod:
+    host: broker1.prod:9093,broker2.prod:9093,broker3.prod:9093
+    protocol: kafka
+    description: Production cluster
+
+channels:
+  currency.events:
+    address: currency.events
+    messages:
+      CurrencyValueChanged:
+        $ref: "#/components/messages/CurrencyValueChanged"
+      CurrencyCreated:
+        $ref: "#/components/messages/CurrencyCreated"
+
+  currency.commands:
+    address: currency.commands
+    messages:
+      CreateCurrency:
+        $ref: "#/components/messages/CreateCurrency"
+
+operations:
+  publishCurrencyValueChanged:
+    action: send
+    channel:
+      $ref: "#/channels/currency.events"
+    messages:
+      - $ref: "#/channels/currency.events/messages/CurrencyValueChanged"
+
+  publishCurrencyCreated:
+    action: send
+    channel:
+      $ref: "#/channels/currency.events"
+    messages:
+      - $ref: "#/channels/currency.events/messages/CurrencyCreated"
+
+  receiveCreateCurrency:
+    action: receive
+    channel:
+      $ref: "#/channels/currency.commands"
+    messages:
+      - $ref: "#/channels/currency.commands/messages/CreateCurrency"
+
+components:
+  messages:
+    CurrencyValueChanged:
+      name: CurrencyValueChanged
+      title: Currency rate changed domain event
+      summary: Published when exchange rate for a currency pair changes.
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CurrencyValueChangedPayload"
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: Use currencyPair as key (e.g. "EUR_RUB") to preserve ordering per pair.
+
+    CurrencyCreated:
+      name: CurrencyCreated
+      title: Currency created domain event
+      summary: Published when a new currency is registered in the system.
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CurrencyCreatedPayload"
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: Use currencyCode as key (e.g. "EUR") to preserve ordering per currency.
+
+    CreateCurrency:
+      name: CreateCurrency
+      title: Command to add a new currency
+      summary: Sent by upstream systems to request currency registration.
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/CommandHeaders"
+      payload:
+        $ref: "#/components/schemas/CreateCurrencyPayload"
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: Use currencyCode as key (e.g. "EUR") to keep commands ordered per currency.
+
+  schemas:
+    EventHeaders:
+      type: object
+      additionalProperties: false
+      required:
+        - eventId
+        - eventType
+        - eventVersion
+        - eventTime
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: Unique event identifier
+        eventType:
+          type: string
+          description: Logical event name (e.g. CurrencyValueChanged)
+        eventVersion:
+          type: integer
+          minimum: 1
+          description: Schema version of the event
+        eventTime:
+          type: string
+          format: date-time
+          description: Timestamp when the event was produced
+        correlationId:
+          type: string
+          format: uuid
+          description: Business correlation id (optional)
+
+    CommandHeaders:
+      type: object
+      additionalProperties: false
+      required:
+        - commandId
+        - commandType
+        - commandTime
+      properties:
+        commandId:
+          type: string
+          format: uuid
+          description: Unique command identifier
+        commandType:
+          type: string
+          description: Logical command name (e.g. CreateCurrency)
+        commandTime:
+          type: string
+          format: date-time
+          description: Timestamp when the command was produced
+        correlationId:
+          type: string
+          format: uuid
+          description: Business correlation id (optional)
+
+    CurrencyValueChangedPayload:
+      type: object
+      additionalProperties: false
+      required:
+        - currencyPair
+        - rate
+        - baseCurrency
+        - quoteCurrency
+        - rateTime
+        - sourceSystem
+      properties:
+        currencyPair:
+          type: string
+          description: Currency pair code (e.g. "EUR_RUB")
+        baseCurrency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          description: ISO 4217 base currency code (e.g. "EUR")
+        quoteCurrency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          description: ISO 4217 quote currency code (e.g. "RUB")
+        rate:
+          type: number
+          description: Exchange rate value (e.g. 101.2345)
+        rateTime:
+          type: string
+          format: date-time
+          description: Timestamp of the rate from the source (market/provider time)
+        sourceSystem:
+          type: string
+          description: Originating system name
+        provider:
+          type: string
+          description: Optional provider name (e.g. Reuters, ECB)
+        correlationId:
+          type: string
+          format: uuid
+          description: Optional business correlation identifier
+
+    CurrencyCreatedPayload:
+      type: object
+      additionalProperties: false
+      required:
+        - currencyCode
+        - currencyName
+        - sourceSystem
+      properties:
+        currencyCode:
+          type: string
+          minLength: 3
+          maxLength: 3
+          description: ISO 4217 currency code (e.g. "EUR")
+        currencyName:
+          type: string
+          description: Human-readable currency name (e.g. "Euro")
+        numericCode:
+          type: string
+          description: Optional ISO 4217 numeric code (e.g. "978")
+        minorUnits:
+          type: integer
+          description: Optional number of minor units (e.g. 2 for cents)
+        sourceSystem:
+          type: string
+          description: Request source system name
+
+    CreateCurrencyPayload:
+      type: object
+      additionalProperties: false
+      required:
+        - currencyCode
+        - currencyName
+        - sourceSystem
+      properties:
+        currencyCode:
+          type: string
+          minLength: 3
+          maxLength: 3
+          description: ISO 4217 currency code (e.g. "EUR")
+        currencyName:
+          type: string
+          description: Human-readable currency name (e.g. "Euro")
+        numericCode:
+          type: string
+          description: Optional ISO 4217 numeric code (e.g. "978")
+        minorUnits:
+          type: integer
+          description: Optional number of minor units (e.g. 2 for cents)
+        sourceSystem:
+          type: string
+          description: Request source system name
